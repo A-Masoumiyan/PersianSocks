@@ -137,7 +137,7 @@ func validateFilter(f Filter, s Settings) error {
 		return err
 	}
 	switch f.Type {
-	case "", "ALL", "SOCKS5", "HTTP", "HTTPS", "HTTP_GROUP":
+	case "", "ALL", "SOCKS4", "SOCKS5", "HTTP", "HTTPS", "HTTP_GROUP":
 	default:
 		return errors.New("نوع فیلتر نامعتبر است")
 	}
@@ -181,6 +181,7 @@ func scanAccepts(e Endpoint, s Settings) bool {
 }
 func parseCustomSources(raw string) ([]Source, error) {
 	out := []Source{}
+	seen := map[string]bool{}
 	for _, line := range strings.Split(raw, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 0 {
@@ -193,13 +194,18 @@ func parseCustomSources(raw string) ([]Source, error) {
 		if len(fields) == 2 {
 			typ, u = strings.ToUpper(fields[0]), fields[1]
 		}
+		if typ == "SOCKS4A" {
+			typ = "SOCKS4"
+		}
 		r, err := http.NewRequest("GET", u, nil)
-		if err != nil || r.URL.Scheme != "https" || r.URL.User != nil || !validPublicHostname(r.URL.Hostname()) || (typ != "SOCKS5" && typ != "HTTP" && typ != "HTTPS") {
-			return nil, errors.New("منبع باید HTTPS و نوع آن SOCKS5، HTTP یا HTTPS باشد")
+		if err != nil || r.URL.Scheme != "https" || r.URL.User != nil || !validPublicHostname(r.URL.Hostname()) || (typ != "SOCKS4" && typ != "SOCKS5" && typ != "HTTP" && typ != "HTTPS") {
+			return nil, errors.New("منبع باید HTTPS و نوع آن SOCKS4، SOCKS5، HTTP یا HTTPS باشد")
 		}
-		if len(out) >= 20 {
-			return nil, errors.New("حداکثر ۲۰ منبع دلخواه")
+		key := typ + " " + u
+		if seen[key] {
+			continue
 		}
+		seen[key] = true
 		out = append(out, Source{Name: fmt.Sprintf("دلخواه %d", len(out)+1), URL: u, Type: typ})
 	}
 	return out, nil

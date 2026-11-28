@@ -44,7 +44,11 @@ func makeTunnelConfig(e Endpoint, p Physical, proxyPort, statsPort int, secret s
 	}
 	exe, _ := os.Executable()
 	out := map[string]any{"tag": "proxy", "server": e.Host, "server_port": e.Port, "bind_interface": p.Name, "connect_timeout": "8s", "domain_resolver": "local-dns"}
-	if e.Type == "SOCKS5" {
+	if e.Type == "SOCKS4" {
+		out["type"] = "socks"
+		out["version"] = "4a"
+		out["network"] = "tcp"
+	} else if e.Type == "SOCKS5" {
 		out["type"] = "socks"
 		out["version"] = "5"
 	} else {

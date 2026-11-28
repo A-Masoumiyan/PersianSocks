@@ -68,8 +68,13 @@ func TestCustomLabelsAndLimits(t *testing.T) {
 	if _, err = customTargets(raw.String()); err == nil {
 		t.Fatal("nine custom targets accepted")
 	}
-	if _, err = parseCustomSources(strings.Repeat("HTTPS https://example.org/list\n", 21)); err == nil {
-		t.Fatal("21 sources accepted")
+	var sourceList strings.Builder
+	for i := 1; i <= 80; i++ {
+		sourceList.WriteString("SOCKS4 https://example.org/" + strings.Repeat("a", i) + "\n")
+	}
+	parsed, err := parseCustomSources(sourceList.String() + sourceList.String())
+	if err != nil || len(parsed) != 80 {
+		t.Fatalf("expected 80 distinct sources, got %d: %v", len(parsed), err)
 	}
 	for _, s := range []string{"HTTP http://example.org/list", "OTHER https://example.org/list", "HTTPS https://u:p@example.org/list"} {
 		if _, err = parseCustomSources(s); err == nil {

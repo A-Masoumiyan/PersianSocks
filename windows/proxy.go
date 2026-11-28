@@ -53,7 +53,10 @@ func parseEndpoint(line, typ, source string) (Endpoint, bool) {
 		return Endpoint{}, false
 	}
 	t := strings.ToUpper(u.Scheme)
-	if t != "SOCKS5" && t != "HTTP" && t != "HTTPS" {
+	if t == "SOCKS4A" {
+		t = "SOCKS4"
+	}
+	if t != "SOCKS4" && t != "SOCKS5" && t != "HTTP" && t != "HTTPS" {
 		return Endpoint{}, false
 	}
 	ip, err := netip.ParseAddr(u.Hostname())
@@ -158,7 +161,31 @@ func (p Probe) tunnel(ctx context.Context, e Endpoint, host string, port int) (n
 		}
 		c = tc
 	}
-	if e.Type == "SOCKS5" {
+	if e.Type == "SOCKS4" {
+		if port < 1 || port > 65535 || len(host) == 0 || len(host) > 255 || strings.ContainsAny(host, "\x00:") {
+			return nil, errors.New("invalid SOCKS4 destination")
+		}
+		ip := net.ParseIP(host).To4()
+		request := []byte{4, 1, byte(port >> 8), byte(port)}
+		if ip != nil {
+			request = append(request, ip...)
+			request = append(request, 0)
+		} else {
+			request = append(request, 0, 0, 0, 1, 0)
+			request = append(request, []byte(host)...)
+			request = append(request, 0)
+		}
+		if _, err = c.Write(request); err != nil {
+			return nil, err
+		}
+		reply, err := exact(c, 8)
+		if err != nil {
+			return nil, err
+		}
+		if reply[0] != 0 || reply[1] != 90 {
+			return nil, errors.New("SOCKS4 destination rejected")
+		}
+	} else if e.Type == "SOCKS5" {
 		if _, err = c.Write([]byte{5, 1, 0}); err != nil {
 			return nil, err
 		}
