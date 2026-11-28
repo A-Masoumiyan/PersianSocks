@@ -18,6 +18,21 @@ public final class ProxyTransport {
         if(port<1||port>65535||host.isEmpty()||host.length()>255||!host.matches("[a-zA-Z0-9._:-]+"))
             throw new IOException("Invalid tunnel destination");
         raw.setSoTimeout(timeout);
+        if(proxy.type==ProxyEndpoint.Type.SOCKS4) {
+            InputStream in=raw.getInputStream();OutputStream out=raw.getOutputStream();
+            if(host.contains(":"))throw new IOException("SOCKS4 does not support IPv6");
+            ProxyEndpoint literal=ProxyEndpoint.parse(host+":1");
+            byte[] ip=new byte[]{0,0,0,1};
+            if(literal!=null){String[] parts=literal.host.split("\\.");for(int i=0;i<4;i++)ip[i]=(byte)Integer.parseInt(parts[i]);}
+            out.write(new byte[]{4,1,(byte)(port>>8),(byte)port});out.write(ip);out.write(0);
+            if(literal==null){out.write(host.getBytes(StandardCharsets.US_ASCII));out.write(0);}
+            out.flush();
+            int version=in.read(),status=in.read();
+            if(version!=0)throw new Rejected("Invalid SOCKS4 reply",false,true);
+            for(int i=0;i<6;i++)if(in.read()<0)throw new EOFException();
+            if(status!=90)throw new Rejected("SOCKS4 destination rejected",status==92||status==93,false);
+            return raw;
+        }
         if(proxy.type==ProxyEndpoint.Type.SOCKS5) {
             InputStream in=raw.getInputStream();OutputStream out=raw.getOutputStream();
             out.write(new byte[]{5,1,0});out.flush();

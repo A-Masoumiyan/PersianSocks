@@ -225,8 +225,8 @@
     <string name="ui_222" formatted="false">"Saved for the next scan"</string>
     <string name="ui_223" formatted="false">"Built-in sources:\n"</string>
     <string name="ui_224" formatted="false">"\nHTTPS with TLS:\n"</string>
-    <string name="ui_225" formatted="false">"Enter HTTPS followed by a TLS proxy-list URL on each line. The proxy itself must support TLS; each certificate is checked. Up to 20 custom sources."</string>
-    <string name="ui_226" formatted="false">"Enter SOCKS5, HTTP or HTTPS, a space and an https:// source URL on each line. Without a type, SOCKS5 is assumed. Up to 20 custom sources."</string>
+    <string name="ui_225" formatted="false">"Enter HTTPS followed by a TLS proxy-list URL on each line. The proxy itself must support TLS; each certificate is checked."</string>
+    <string name="ui_226" formatted="false">"Enter SOCKS4, SOCKS5, HTTP or HTTPS, a space and an https:// source URL on each line. Without a type, SOCKS5 is assumed."</string>
     <string name="ui_227" formatted="false">"Proxy sources"</string>
     <string name="ui_228" formatted="false">"Sources saved"</string>
     <string name="ui_229" formatted="false">"VPN permission was not granted"</string>
@@ -234,7 +234,7 @@
     <string name="ui_231" formatted="false">"Select a proxy with verified TLS"</string>
     <string name="ui_232" formatted="false">"Could not start VPN service: "</string>
     <string name="ui_233" formatted="false">"Only TLS proxies are selected"</string>
-    <string name="ui_234" formatted="false">"TLS requirement disabled; SOCKS5 and HTTP are also available"</string>
+    <string name="ui_234" formatted="false">"TLS requirement disabled; SOCKS4, SOCKS5 and HTTP are also available"</string>
     <string name="ui_235" formatted="false">"; the previous connection was stopped"</string>
     <string name="ui_236" formatted="false">"Total: "</string>
     <string name="ui_237" formatted="false">"Select a proxy first"</string>
@@ -492,7 +492,7 @@
     <string name="ui_v25_015" formatted="false">"Current attempt failed temporarily; previous result retained"</string>
     <string name="ui_v25_016" formatted="false">"VPN IP read; proxy exit comparison could not be verified"</string>
     <string name="ui_v25_017" formatted="false">"Selected proxy is not active; showing the active connection IP"</string>
-    <string name="ui_security_personal" formatted="false">"PersianSocks uses Android VPN permission to route app traffic through a proxy. You can disconnect at any time.\n\nSOCKS5 and HTTP do not encrypt the path from your phone to the proxy. HTTPS proxies or TLS-only mode encrypt that path using TLS 1.2 or 1.3. The selected server receives destination addresses and your public IP. Its operator can observe destinations and traffic without encryption to the destination. Public proxy sources are operated by third parties.\n\nSettings, results, usage counters and error reports stay on your phone; reports are not sent automatically. Scans make HTTPS requests to proxy sources and test domains. A requested speed test downloads up to 20 MB from Cloudflare or OVH. IP checks use ipify or AWS. These services see the request exit IP. Installed-app inventory is used locally for Split Tunneling and is not uploaded.\n\nEncryption to the proxy does not itself encrypt the path beyond it. The destination app or website should also use HTTPS or suitable encryption.\n\nBy choosing Accept, you agree to route traffic through the selected server as described above."</string>
+    <string name="ui_security_personal" formatted="false">"PersianSocks uses Android VPN permission to route app traffic through a proxy. You can disconnect at any time.\n\nSOCKS4, SOCKS5 and HTTP do not encrypt the path from your phone to the proxy. HTTPS proxies or TLS-only mode encrypt that path using TLS 1.2 or 1.3. The selected server receives destination addresses and your public IP. Its operator can observe destinations and traffic without encryption to the destination. Public proxy sources are operated by third parties.\n\nSettings, results, usage counters and error reports stay on your phone; reports are not sent automatically. Scans make HTTPS requests to proxy sources and test domains. A requested speed test downloads up to 20 MB from Cloudflare or OVH. IP checks use ipify or AWS. These services see the request exit IP. Installed-app inventory is used locally for Split Tunneling and is not uploaded.\n\nEncryption to the proxy does not itself encrypt the path beyond it. The destination app or website should also use HTTPS or suitable encryption.\n\nBy choosing Accept, you agree to route traffic through the selected server as described above."</string>
     <string name="ui_security_play" formatted="false">"PersianSocks uses Android VPN permission to route app traffic through a proxy. You can disconnect at any time.\n\nThe Play edition only accepts proxies with valid TLS and encrypts the path to the proxy using TLS 1.2 or 1.3. The selected server receives destination addresses and your public IP. Its operator can observe destinations and traffic without encryption to the destination. Public proxy sources are operated by third parties.\n\nSettings, results, usage counters and error reports stay on your phone; reports are not sent automatically. Scans make HTTPS requests to proxy sources and test domains. A requested speed test downloads up to 20 MB from Cloudflare or OVH. IP checks use ipify or AWS. These services see the request exit IP. Installed-app inventory is used locally for Split Tunneling and is not uploaded.\n\nEncryption to the proxy does not itself encrypt the path beyond it. The destination app or website should also use HTTPS or suitable encryption.\n\nBy choosing Accept, you agree to route traffic through the selected server as described above."</string>
     <string name="ui_update_000" formatted="false">"Update"</string>
     <string name="ui_update_001" formatted="false">"Update available"</string>
@@ -517,7 +517,7 @@
     <string name="ui_v28_limit" formatted="false">"Enter a number between 100 and 100000."</string>
     <string name="ui_v28_sources" formatted="false">"Built-in sources are used automatically. To add a source, select its proxy types and enter one HTTPS link per line."</string>
     <string name="ui_v28_type" formatted="false">"Select at least one type."</string>
-    <string name="ui_v28_source_error" formatted="false">"Enter valid HTTPS links; at most 20 sources."</string>
+    <string name="ui_v28_source_error" formatted="false">"Enter valid HTTPS links."</string>
     <string name="ui_v28_update" formatted="false">"Update:"</string>
     <string name="ui_v28_speed_time" formatted="false">"Last successful download: "</string>
     <string name="ui_v28_vpn_error" formatted="false">"Last VPN error for this proxy: "</string>

@@ -37,7 +37,7 @@ public final class AndroidParityHarness {
   List<ProxyEndpoint> rows=SourceDocuments.readJson(new ByteArrayInputStream("[{\"host\":\"212.33.201.143\",\"port\":80,\"protocol\":\"http\"},{\"proxy\":\"8.8.8.8:1080\",\"protocol\":\"socks5\",\"country\":\"IR\"}]".getBytes(StandardCharsets.UTF_8)),json);
   check(rows.size()==1&&rows.get(0).host.equals("212.33.201.143")&&!rows.get(0).hasAnyService(),"JSON geography and unverified health");
   List<ProxyEndpoint> mixed=ProxyScanner.parseList("socks4://8.8.8.8:1080\nhttp://8.8.8.8:80\nsocks5://9.9.9.9:1080",true,100,ProxyEndpoint.Type.SOCKS5);
-  check(mixed.size()==2&&mixed.get(0).type==ProxyEndpoint.Type.HTTP&&mixed.get(1).type==ProxyEndpoint.Type.SOCKS5,"unsupported SOCKS4 not relabeled");
+  check(mixed.size()==3&&mixed.get(0).type==ProxyEndpoint.Type.SOCKS4&&mixed.get(1).type==ProxyEndpoint.Type.HTTP&&mixed.get(2).type==ProxyEndpoint.Type.SOCKS5,"SOCKS4 protocol identity");
   ProxyEndpoint healthy=new ProxyEndpoint("8.8.8.8",1080,20,false,1,1,1000);check(ConnectionFastPath.recent(healthy,2000)&&!ConnectionFastPath.recent(healthy,200000)&&!ConnectionFastPath.recent(healthy,999),"connection freshness bound");
   System.out.println("PASS: Android selected-domain proxy failure blocked direct fallback; unrelated direct socket; hostname boundaries; unclassified IP block; Iran JSON; protocol identity; bounded cached fast connection");
  }
