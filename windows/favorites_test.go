@@ -88,7 +88,7 @@ func TestPublicCatalogAndMixedIranProtocols(t *testing.T) {
 		t.Fatal("expanded catalog missing")
 	}
 	rows := parseList("socks4://8.8.8.8:1080\nsocks5://8.8.8.8:1080\nhttp://1.1.1.1:80\n", "SOCKS5", "IR public list")
-	if len(rows) != 2 || rows[0].Type != "SOCKS5" || rows[1].Type != "HTTP" {
+	if len(rows) != 3 || rows[0].Type != "SOCKS4" || rows[1].Type != "SOCKS5" || rows[2].Type != "HTTP" {
 		t.Fatal("mixed protocols mislabeled", rows)
 	}
 }
