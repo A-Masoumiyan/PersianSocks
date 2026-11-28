@@ -76,6 +76,8 @@ public final class MainActivity extends ComponentActivity {
     private Button favoritesButton,savedPingButton,savedSpeedButton;
     private List<ProxyEndpoint> savedPingQueue;
     private int savedPingPosition;
+    private static final int EXPORT_PROXIES_REQUEST = 3201;
+    private boolean exportingProxies;
     private boolean filteredPingMode;
     private Button filteredPingButton;
     private PublicIpCheck ipCheck;
@@ -487,7 +489,9 @@ public final class MainActivity extends ComponentActivity {
         detach(collectButton);((UiIconButton)collectButton).kind(UiIconButton.Kind.SYNC);((UiIconButton)collectButton).caption("");collectButton.setBackground(background(SURFACE,dp(13),DesignOneWidgets.STROKE));LinearLayout.LayoutParams refresh=new LinearLayout.LayoutParams(dp(48),dp(54));refresh.setMarginStart(dp(8));actions.addView(collectButton,refresh);footer.addView(actions);
         LinearLayout reports=horizontal();reports.setGravity(Gravity.CENTER);status.setGravity(Gravity.CENTER);status.setTextSize(10);reports.addView(detach(status),new LinearLayout.LayoutParams(0,dp(22),1));listStatus.setTextSize(10);reports.addView(detach(listStatus),new LinearLayout.LayoutParams(0,dp(22),1));footer.addView(reports);footer.addView(detach(scanProgress),new LinearLayout.LayoutParams(-1,dp(2)));
         View rule=new View(this);rule.setBackgroundColor(DesignOneWidgets.STROKE);footer.addView(rule,sized(dp(1),dp(4)));LinearLayout navigation=horizontal();navigation.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        designSettings=designNavigation(navigation,UiIconButton.Kind.SETTINGS,AppLanguage.t(R.string.ui_032_settings),()->setSidebarVisible(true));designSaved=designNavigation(navigation,UiIconButton.Kind.STAR,AppLanguage.t(R.string.ui_design_saved),()->{showFavorites=true;renderedRevision=-1;render();});designServers=designNavigation(navigation,UiIconButton.Kind.SERVERS,AppLanguage.t(R.string.ui_032_servers),()->{showFavorites=false;renderedRevision=-1;render();});footer.addView(navigation);
+        designSettings=designNavigation(navigation,UiIconButton.Kind.SETTINGS,AppLanguage.t(R.string.ui_032_settings),()->setSidebarVisible(true));designSaved=designNavigation(navigation,UiIconButton.Kind.STAR,AppLanguage.t(R.string.ui_design_saved),()->{showFavorites=true;renderedRevision=-1;render();});designServers=designNavigation(navigation,UiIconButton.Kind.SERVERS,AppLanguage.t(R.string.ui_032_servers),()->{showFavorites=false;renderedRevision=-1;render();});designNavigation(navigation,UiIconButton.Kind.DOWNLOAD,
+            proxyExportText("دانلود لیست","Download list"),this::exportFilteredProxies);
+        footer.addView(navigation);
         page.addView(footer,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));sidebarOverlay.bringToFront();
         for(int i=0;i<sidebar.getChildCount();i++)if(sidebar.getChildAt(i) instanceof ScrollView){LinearLayout content=(LinearLayout)((ScrollView)sidebar.getChildAt(i)).getChildAt(0);content.addView(text(AppLanguage.t(R.string.ui_032_list_tools),12,PRIMARY,true),margin(dp(12),0));content.addView(oldTools);content.addView(detach(activeProfile),margin(dp(10),0));LinearLayout metrics=(LinearLayout)trafficDown.getParent().getParent();content.addView(detach(metrics),margin(dp(8),0));break;}
         page.setOnApplyWindowInsetsListener((v,insets)->{int topInset,bottomInset;if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());topInset=bars.top;bottomInset=bars.bottom;}else{topInset=insets.getSystemWindowInsetTop();bottomInset=insets.getSystemWindowInsetBottom();}header.setPadding(dp(16),dp(10)+topInset,dp(16),dp(6));footer.setPadding(dp(16),dp(10),dp(16),dp(2)+bottomInset);results.setPadding(0,0,0,dp(158)+bottomInset);if(sidebar!=null)sidebar.setPadding(dp(14),dp(12)+topInset,dp(14),dp(12)+bottomInset);return insets;});page.requestApplyInsets();
@@ -1189,7 +1193,7 @@ public final class MainActivity extends ComponentActivity {
             }
             ProxyEndpoint connected=ProxyVpnService.phase()==ProxyVpnService.CONNECTED?healthy.find(ProxyVpnService.activeEndpoint()):null;
             if(connected==null&&ProxyVpnService.phase()==ProxyVpnService.CONNECTED&&selected!=null&&selected.key().equals(ProxyVpnService.activeEndpoint()))connected=selected;
-            String selectedCountry=getSharedPreferences("persiansocks",0).getString("display-country","");if(!selectedCountry.isEmpty())visible.removeIf(p->!selectedCountry.equals(p.countryCode.isEmpty()?CountryLookup.lookup(p.host):p.countryCode));
+            String selectedCountry=getSharedPreferences("persiansocks",0).getString("display-country","");filterDisplayCountry(visible,selectedCountry);
             List<ProxyEndpoint> pinned=ProxyResults.pinActive(visible,connected,!favoritesMode);
             final long generation=System.currentTimeMillis()*1000+pageSequence.incrementAndGet()%1000;final int count=pinned.size();final ProxyEndpoint best=visible.isEmpty()?null:visible.get(0);
             // Ranking is a view of references, not a durable write for each UI refresh.
@@ -1566,8 +1570,98 @@ public final class MainActivity extends ComponentActivity {
             getSharedPreferences("persiansocks",0).edit().putString("extra-sources",valid.toString()).putInt("source-types",selected).apply();dialog.dismiss();Toast.makeText(this,AppLanguage.t(R.string.ui_228),Toast.LENGTH_SHORT).show();
         });dialog.show();
     }
+    private static void filterDisplayCountry(List<ProxyEndpoint> endpoints, String country) {
+        if (!country.isEmpty()) {
+            endpoints.removeIf(p -> !country.equals(p.countryCode.isEmpty()
+                ? CountryLookup.lookup(p.host) : p.countryCode));
+        }
+    }
+
+    private String proxyExportText(String persian, String english) {
+        return "en".equals(AppLanguage.code(this)) ? english : persian;
+    }
+
+    private java.io.File proxyExportSnapshot() {
+        return new java.io.File(getCacheDir(), "filtered-proxies-export.txt");
+    }
+
+    private void exportFilteredProxies() {
+        if (exportingProxies) return;
+        exportingProxies = true;
+        final List<ProxyEndpoint> candidates = healthy.snapshot();
+        final String service = filter;
+        final ProxyResults.Sort order = sort;
+        final ProxyResults.Protocol type = protocol;
+        final ProxyResults.PingLimit limit = pingLimit;
+        final Map<String, Double> speeds = speedSnapshot();
+        final boolean smooth = smoothResults;
+        final String country = getSharedPreferences("persiansocks",0).getString("display-country","");
+        rankWorker.execute(() -> {
+            try {
+                List<ProxyEndpoint> matches = ProxyResults.visible(candidates,service,order,type,limit,speeds,smooth);
+                filterDisplayCountry(matches,country);
+                StringBuilder output = new StringBuilder();
+                for (ProxyEndpoint endpoint : matches) {
+                    if (endpoint.type == ProxyEndpoint.Type.OPENVPN || !endpoint.hasAnyService()) continue;
+                    String host = endpoint.host.contains(":") ? "[" + endpoint.host + "]" : endpoint.host;
+                    output.append(endpoint.type.name()).append("://").append(host)
+                        .append(':').append(endpoint.port).append('\n');
+                }
+                if (output.length() == 0) {
+                    ui.post(() -> finishProxyExport("پروکسی سالمی با این فیلترها پیدا نشد", "No healthy proxies match these filters"));
+                    return;
+                }
+                java.nio.file.Files.write(proxyExportSnapshot().toPath(),
+                    output.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ui.post(() -> {
+                    if (isDestroyed()) return;
+                    Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_TITLE,"PersianSocks-Healthy-Proxies.txt");
+                    try {
+                        startActivityForResult(picker,EXPORT_PROXIES_REQUEST);
+                    } catch (android.content.ActivityNotFoundException e) {
+                        finishProxyExport("انتخاب محل ذخیره در دسترس نیست", "No file picker is available");
+                    }
+                });
+            } catch (Exception e) {
+                ui.post(() -> finishProxyExport("آماده‌سازی فایل ناموفق بود", "Could not prepare the proxy list"));
+            }
+        });
+    }
+
+    private void finishProxyExport(String persian, String english) {
+        exportingProxies = false;
+        if (!isDestroyed()) Toast.makeText(this,proxyExportText(persian,english),Toast.LENGTH_SHORT).show();
+    }
+
+    private void saveProxyExport(android.net.Uri destination) {
+        ProxyStore.IO.execute(() -> {
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(destination,"wt")) {
+                if (out == null) throw new java.io.IOException("Output unavailable");
+                java.nio.file.Files.copy(proxyExportSnapshot().toPath(),out);
+            } catch (Exception e) {
+                ui.post(() -> finishProxyExport("ذخیرهٔ فایل ناموفق بود", "Could not save the proxy list"));
+                return;
+            }
+            proxyExportSnapshot().delete();
+            ui.post(() -> finishProxyExport("فایل پروکسی‌ها ذخیره شد", "Proxy list saved"));
+        });
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == EXPORT_PROXIES_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                exportingProxies = true;
+                saveProxyExport(data.getData());
+            } else {
+                exportingProxies = false;
+                proxyExportSnapshot().delete();
+            }
+            return;
+        }
         if (requestCode == VPN_REQUEST) {
             if (resultCode == RESULT_OK) initiateVpn();
             else { pendingGateScan=false;vpnRequestPending = false; connectionError=AppLanguage.t(R.string.ui_229);updateActions(); }
