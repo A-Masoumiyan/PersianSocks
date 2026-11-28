@@ -4,3 +4,5 @@ https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocol
 https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/https/data.txt
 These are untested candidates, not endorsed or guaranteed secure endpoints. Runtime HTTPS target verification is required for every result. HTTPS-to-proxy requires a valid trusted certificate and hostname/IP match; no plaintext fallback.
 The Roosterkid HTTPS_RAW list is treated as plain HTTP CONNECT to HTTPS destinations. This is separate from TLS-to-proxy candidates.
+
+Runtime sources: Dahono, Feix, IPLocate, Proxy-Free, Proxmint, FusionProxies, Vakhov, ErcinDedeoglu, zloi-user, mmpx12, MADEVAL, r00tee, gfpcom. Proxmint data: https://proxmint.com/free-proxies (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). HTTPS-destination lists do not establish TLS to proxy. SOCKS4 supports IPv4 and SOCKS4a domain requests, without UDP.

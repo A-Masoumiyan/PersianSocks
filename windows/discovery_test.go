@@ -21,7 +21,7 @@ func TestDiscoveryJSONProtocolsCountryAndUntrustedInput(t *testing.T) {
 	defer func() { geo = old }()
 	input := `[{"host":"212.33.201.143","port":80,"protocol":"HTTP"},{"proxy":"212.33.201.143:1080","protocol":"socks5"},{"proxy":"212.33.201.143:1080","protocol":"socks5"},{"proxy":"212.33.201.143:1080","protocol":"socks4"},{"proxy":"8.8.8.8:1080","protocol":"socks5","country":"IR"},{"proxy":"127.0.0.1:1080","protocol":"socks5"}]`
 	rows, err := readSource(strings.NewReader(input), Source{Name: "test", Format: "json", Country: "IR"})
-	if err != nil || len(rows) != 2 || rows[0].Type != "HTTP" || rows[1].Type != "SOCKS5" {
+	if err != nil || len(rows) != 3 || rows[0].Type != "HTTP" || rows[1].Type != "SOCKS5" || rows[2].Type != "SOCKS4" {
 		t.Fatalf("invalid discovery: %+v %v", rows, err)
 	}
 	for _, e := range rows {
@@ -35,7 +35,7 @@ func TestDiscoveryJSONProtocolsCountryAndUntrustedInput(t *testing.T) {
 		}
 	}
 	rows, err = readSource(strings.NewReader(`{"data":[{"ip":"8.8.8.8","port":"1080","protocols":["socks4","socks5"]}]}`), Source{Format: "json"})
-	if err != nil || len(rows) != 1 || rows[0].Type != "SOCKS5" {
+	if err != nil || len(rows) != 2 || rows[0].Type != "SOCKS4" || rows[1].Type != "SOCKS5" {
 		t.Fatal(rows, err)
 	}
 }

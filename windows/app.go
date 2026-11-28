@@ -25,7 +25,7 @@ import (
 var bundle embed.FS
 var geo []byte
 
-const version = "0.9.0"
+const version = "0.10.0"
 const scanEngineVersion = 2
 const maxScanWorkers = 48
 
@@ -147,7 +147,7 @@ type App struct {
 }
 
 func defaultSettings() Settings {
-	return Settings{Workers: 24, Timeout: 8, Max: 5000, Failover: true, ScanTypes: []string{"SOCKS5", "HTTP", "HTTPS"}, SplitMode: "all"}
+	return Settings{Workers: 24, Timeout: 8, Max: 5000, Failover: true, ScanTypes: []string{"SOCKS4", "SOCKS5", "HTTP", "HTTPS"}, SplitMode: "all"}
 }
 func validateSettings(s Settings) error {
 	if err := validateRouting(s); err != nil {
@@ -177,7 +177,7 @@ func validateSettings(s Settings) error {
 		}
 	}
 	for _, typ := range s.ScanTypes {
-		if typ != "SOCKS5" && typ != "HTTP" && typ != "HTTPS" {
+		if typ != "SOCKS4" && typ != "SOCKS5" && typ != "HTTP" && typ != "HTTPS" {
 			return errors.New("نوع اسکن نامعتبر است")
 		}
 	}
@@ -254,6 +254,12 @@ func newApp(dir string) *App {
 	}
 	if len(a.disk.Settings.ScanTypes) == 0 {
 		a.disk.Settings.ScanTypes = defaultSettings().ScanTypes
+	} else if len(a.disk.Settings.ScanTypes) == 3 {
+		legacy := map[string]bool{}
+		for _, typ := range a.disk.Settings.ScanTypes { legacy[typ] = true }
+		if legacy["SOCKS5"] && legacy["HTTP"] && legacy["HTTPS"] {
+			a.disk.Settings.ScanTypes = defaultSettings().ScanTypes
+		}
 	}
 	if a.disk.Settings.SplitMode == "" {
 		a.disk.Settings.SplitMode = "all"
@@ -359,7 +365,16 @@ func (a *App) fetch() error {
 		b, _ := bundle.ReadFile("assets/sources.json")
 		json.Unmarshal(b, &sources)
 		custom, _ := parseCustomSources(s.CustomSources)
-		sources = append(sources, custom...)
+		seenSources := map[string]bool{}
+		for _, src := range sources {
+			seenSources[src.Type+" "+src.URL] = true
+		}
+		for _, src := range custom {
+			if k := src.Type+" "+src.URL; !seenSources[k] {
+				sources = append(sources, src)
+				seenSources[k] = true
+			}
+		}
 		a.mu.Lock()
 		a.fetchTotal = len(sources)
 		a.mu.Unlock()

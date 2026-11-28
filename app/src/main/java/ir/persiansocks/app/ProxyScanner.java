@@ -176,7 +176,7 @@ public final class ProxyScanner {
             if(trimmed&&matcher.start()==0||offset+matcher.end()<=lastEnd)continue;
             lastEnd=offset+matcher.end();
             ProxyEndpoint endpoint=ProxyEndpoint.parse(matcher.group(1)+":"+matcher.group(2));
-            if(endpoint!=null)endpoint=endpoint.withType(type);
+            if(endpoint!=null){ProxyEndpoint.Type explicit=SourceDocuments.scheme(text,matcher.start(1),type);if(explicit==null)continue;endpoint=endpoint.withType(explicit);}
             if(endpoint!=null&&(!publicOnly||endpoint.isPublicIpv4())&&unique.putIfAbsent(endpoint.key(),endpoint)!=null)duplicates[0]++;
         }
         return lastEnd;

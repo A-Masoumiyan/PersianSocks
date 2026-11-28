@@ -8,7 +8,31 @@ public final class AndroidParityHarness {
  static void check(boolean v,String label){if(!v)throw new AssertionError(label);}
  static byte[] request(int command,String host,int port)throws Exception{byte[] h=host.getBytes(StandardCharsets.US_ASCII);ByteArrayOutputStream b=new ByteArrayOutputStream();b.write(new byte[]{5,(byte)command,0,3,(byte)h.length});b.write(h);b.write(new byte[]{(byte)(port>>8),(byte)port});return b.toByteArray();}
  static Socket client(ProtectedSocksGateway g)throws Exception{Socket s=new Socket("127.0.0.1",g.port());s.setSoTimeout(2000);GatewayTestSupport.authenticate(s,g);return s;}
+ static void testSocks4(String host,byte[] request,int reply)throws Exception{
+  try(ServerSocket server=new ServerSocket(0,1,InetAddress.getLoopbackAddress())){
+   java.util.concurrent.FutureTask<Void> fixture=new java.util.concurrent.FutureTask<>(()->{
+    try(Socket accepted=server.accept()){
+     accepted.setSoTimeout(2000);
+     check(Arrays.equals(accepted.getInputStream().readNBytes(request.length),request),"SOCKS4 request bytes");
+     accepted.getOutputStream().write(new byte[]{0,(byte)reply,0,0,0,0,0,0});accepted.getOutputStream().flush();
+    }return null;
+   });
+   Thread peer=new Thread(fixture);peer.setDaemon(true);peer.start();
+   try(Socket client=new Socket(InetAddress.getLoopbackAddress(),server.getLocalPort())){
+    ProxyEndpoint endpoint=ProxyEndpoint.parse("socks4://127.0.0.1:"+server.getLocalPort());
+    if(reply==90)check(ProxyTransport.connect(client,endpoint,host,443,2000)==client,"SOCKS4 accepted");
+    else try{ProxyTransport.connect(client,endpoint,host,443,2000);throw new AssertionError("SOCKS4 rejection ignored");}catch(ProxyTransport.Rejected expected){}
+   }
+   fixture.get(3,java.util.concurrent.TimeUnit.SECONDS);
+  }
+ }
  public static void main(String[] args)throws Exception{
+  testSocks4("8.8.8.8",new byte[]{4,1,1,(byte)187,8,8,8,8,0},90);
+  ByteArrayOutputStream request4a=new ByteArrayOutputStream();request4a.write(new byte[]{4,1,1,(byte)187,0,0,0,1,0});request4a.write("example.org".getBytes(StandardCharsets.US_ASCII));request4a.write(0);
+  testSocks4("example.org",request4a.toByteArray(),90);
+  testSocks4("example.org",request4a.toByteArray(),91);
+  check((DistributionPolicy.scanTypes(7)&ProxyEndpoint.Type.SOCKS4.bit)!=0,"old all-protocol settings include SOCKS4");
+  check(ProxyEndpoint.parse("socks4a://8.8.8.8:1080").type==ProxyEndpoint.Type.SOCKS4,"SOCKS4a input identity");
   DomainRoutes route=new DomainRoutes(Collections.singleton("selected.test"));
   check(route.proxy("SELECTED.TEST.")&&route.proxy("sub.selected.test")&&!route.proxy("evilselected.test")&&!route.proxy("selected.test.evil"),"suffix boundary routing");
   check(route.unknownAddress("1.1.1.1")&&route.unknownAddress("2001:db8::1"),"unclassified IP must not fall through");
@@ -37,7 +61,7 @@ public final class AndroidParityHarness {
   List<ProxyEndpoint> rows=SourceDocuments.readJson(new ByteArrayInputStream("[{\"host\":\"212.33.201.143\",\"port\":80,\"protocol\":\"http\"},{\"proxy\":\"8.8.8.8:1080\",\"protocol\":\"socks5\",\"country\":\"IR\"}]".getBytes(StandardCharsets.UTF_8)),json);
   check(rows.size()==1&&rows.get(0).host.equals("212.33.201.143")&&!rows.get(0).hasAnyService(),"JSON geography and unverified health");
   List<ProxyEndpoint> mixed=ProxyScanner.parseList("socks4://8.8.8.8:1080\nhttp://8.8.8.8:80\nsocks5://9.9.9.9:1080",true,100,ProxyEndpoint.Type.SOCKS5);
-  check(mixed.size()==2&&mixed.get(0).type==ProxyEndpoint.Type.HTTP&&mixed.get(1).type==ProxyEndpoint.Type.SOCKS5,"unsupported SOCKS4 not relabeled");
+  check(mixed.size()==3&&mixed.get(0).type==ProxyEndpoint.Type.SOCKS4&&mixed.get(1).type==ProxyEndpoint.Type.HTTP&&mixed.get(2).type==ProxyEndpoint.Type.SOCKS5,"SOCKS4 protocol identity");
   ProxyEndpoint healthy=new ProxyEndpoint("8.8.8.8",1080,20,false,1,1,1000);check(ConnectionFastPath.recent(healthy,2000)&&!ConnectionFastPath.recent(healthy,200000)&&!ConnectionFastPath.recent(healthy,999),"connection freshness bound");
   System.out.println("PASS: Android selected-domain proxy failure blocked direct fallback; unrelated direct socket; hostname boundaries; unclassified IP block; Iran JSON; protocol identity; bounded cached fast connection");
  }

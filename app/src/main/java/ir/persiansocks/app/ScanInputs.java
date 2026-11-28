@@ -51,10 +51,10 @@ public final class ScanInputs {
     public static List<ProxyScanner.Source> sources(Context context) {
         List<ProxyScanner.Source> out=new ArrayList<>(Arrays.asList(SourceCatalog.DEFAULT));
         out.addAll(Arrays.asList(SourceCatalog.HTTP));
-        int added=0;
+        Set<String> seen=new HashSet<>();for(ProxyScanner.Source s:out)seen.add(s.type.name()+" "+s.url);int added=0;
         for(String line:prefs(context).getString("extra-sources","").split("\n")) {
             ProxyScanner.Source source=SourceCatalog.custom(line,added+1);
-            if(source!=null&&added<20){out.add(source);added++;}
+            if(source!=null&&seen.add(source.type.name()+" "+source.url)){out.add(source);added++;}
         }
         out.removeIf(s->!DistributionPolicy.allows(s.type));
         return out;
