@@ -76,6 +76,8 @@ public final class MainActivity extends ComponentActivity {
     private Button favoritesButton,savedPingButton,savedSpeedButton;
     private List<ProxyEndpoint> savedPingQueue;
     private int savedPingPosition;
+    private static final int EXPORT_PROXIES_REQUEST = 3201;
+    private boolean exportingProxies;
     private boolean filteredPingMode;
     private Button filteredPingButton;
     private PublicIpCheck ipCheck;
@@ -126,10 +128,10 @@ public final class MainActivity extends ComponentActivity {
     private CheckBox sidebarTls,sidebarAuto,sidebarKill;
     private CheckBox quickKill;
     private CheckBox chatOnly;
-    private Button designAllApps,designCountry,designSort;
+    private Button designAllApps,designCountry,designSort,designPing;
     private UiIconButton designServers,designSaved,designSettings;
     private TextView designKillStatus,designModeStatus,heroTraffic;private Button healthyRetest;private java.util.ArrayList<String> pendingHealthyGateKeys;
-    private final Button[] designSources=new Button[3];
+    private final Button[] designSources=new Button[2];
     private boolean initialFetchAttempted;
     private List<ProxyEndpoint> startupPreview=java.util.Collections.emptyList();
     private Button sidebarToggle, sidebarClose;
@@ -197,7 +199,7 @@ public final class MainActivity extends ComponentActivity {
         slowScan = getSharedPreferences("persiansocks", MODE_PRIVATE).getBoolean("slow-scan", false);
         lastScanDone=getSharedPreferences("persiansocks",MODE_PRIVATE).getInt("last-scan-done",0);lastScanTotal=getSharedPreferences("persiansocks",MODE_PRIVATE).getInt("last-scan-total",0);
         scanTypes=DistributionPolicy.scanTypes(getSharedPreferences("persiansocks",MODE_PRIVATE).getInt("scan-types",7));
-        protocol=ScanInputs.protocol(this);
+        protocol=ScanInputs.protocol(this)==ProxyResults.Protocol.VPN_GATE&&vpnGateEnabled()?ProxyResults.Protocol.VPN_GATE:ProxyResults.Protocol.ALL;
         pingLimit=ScanInputs.pingLimit(this);
         smoothResults=getSharedPreferences("persiansocks",MODE_PRIVATE).getBoolean("smooth-results",false);
         scanAll = getSharedPreferences("persiansocks", MODE_PRIVATE).getBoolean("scan-all", false);
@@ -209,7 +211,9 @@ public final class MainActivity extends ComponentActivity {
         if (filter.startsWith("https://") && customTargets.stream().noneMatch(t -> t.id.equals(filter))) filter = "ALL";
         try { sort = ProxyResults.Sort.valueOf(getSharedPreferences("persiansocks", MODE_PRIVATE).getString("sort", "FASTEST")); }
         catch (IllegalArgumentException ignored) {}
-        startupPreview=QuickStartCache.load(this);if(!startupPreview.isEmpty())selected=startupPreview.get(0);
+        startupPreview=new ArrayList<>(QuickStartCache.load(this));
+        startupPreview.removeIf(p->(p.type==ProxyEndpoint.Type.OPENVPN)!=(protocol==ProxyResults.Protocol.VPN_GATE));
+        if(!startupPreview.isEmpty())selected=startupPreview.get(0);
         buildUi();
         gateDirectory=new VpnGateDirectory(this,message->ui.post(()->{if(isDestroyed())return;if(!message.isEmpty())status.setText(message);renderedRevision=-1;render();}));gateDirectory.load();
         render();
@@ -469,10 +473,17 @@ public final class MainActivity extends ComponentActivity {
         designAllApps=button(AppLanguage.t(R.string.ui_032_all_apps),false);designAllApps.setTextSize(9);designAllApps.setPadding(dp(3),0,dp(3),0);designAllApps.setOnClickListener(v->{AndroidRoutes.chatgpt(this,false);getSharedPreferences("persiansocks",0).edit().putString("routing-mode","apps").apply();SplitTunnelSettings.save(this,SplitTunnelPolicy.Mode.ALL,java.util.Collections.emptySet(),false);applyRoutes();});choices.addView(designAllApps,new LinearLayout.LayoutParams(0,dp(36),1));
         chatOnly.setButtonDrawable(null);chatOnly.setTextSize(9);chatOnly.setPadding(dp(3),0,dp(3),0);chatOnly.setGravity(Gravity.CENTER);chatOnly.setMinHeight(0);choices.addView(detach(chatOnly),new LinearLayout.LayoutParams(0,dp(36),1));scope.addView(choices);LinearLayout.LayoutParams scopeCell=new LinearLayout.LayoutParams(0,dp(76),1);controls.addView(new View(this),new LinearLayout.LayoutParams(dp(8),1));controls.addView(scope,scopeCell);hero.addView(controls,margin(dp(12),0));
         hero.addView(detach(vpnStatus),margin(dp(7),0));header.addView(hero,margin(dp(14),0));
-        LinearLayout sources=horizontal();sources.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);sources.setPadding(dp(4),dp(4),dp(4),dp(4));sources.setBackground(background(SURFACE,dp(14),DesignOneWidgets.STROKE));String[] captions={AppLanguage.t(R.string.ui_032_all),"SOCKS4/5","VPN Gate"};ProxyResults.Protocol[] types={ProxyResults.Protocol.ALL,ProxyResults.Protocol.SOCKS,ProxyResults.Protocol.VPN_GATE};
-        for(int i=0;i<3;i++){final ProxyResults.Protocol kind=types[i];Button choice=button(captions[i],false);choice.setTextSize(12);choice.setPadding(0,0,0,0);choice.setMinHeight(0);designSources[i]=choice;choice.setOnClickListener(v->{protocol=kind;getSharedPreferences("persiansocks",0).edit().putString("protocol-filter",kind.name()).apply();renderedRevision=-1;render();if(kind==ProxyResults.Protocol.VPN_GATE&&gateDirectory!=null&&gateDirectory.store.snapshot().isEmpty())gateDirectory.refresh();});sources.addView(choice,new LinearLayout.LayoutParams(0,dp(38),1));}header.addView(sources,margin(dp(12),0));
+        LinearLayout sources=horizontal();sources.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);sources.setPadding(dp(4),dp(4),dp(4),dp(4));sources.setBackground(background(SURFACE,dp(14),DesignOneWidgets.STROKE));String[] captions={proxyExportText("پروکسی","Proxy"),"VPN Gate"};ProxyResults.Protocol[] types={ProxyResults.Protocol.ALL,ProxyResults.Protocol.VPN_GATE};
+        for(int i=0;i<types.length;i++){final ProxyResults.Protocol kind=types[i];Button choice=button(captions[i],false);choice.setTextSize(12);choice.setPadding(0,0,0,0);choice.setMinHeight(0);designSources[i]=choice;choice.setOnClickListener(v->{protocol=kind;getSharedPreferences("persiansocks",0).edit().putString("protocol-filter",kind.name()).apply();renderedRevision=-1;render();if(kind==ProxyResults.Protocol.VPN_GATE&&gateDirectory!=null&&gateDirectory.store.snapshot().isEmpty())gateDirectory.refresh();});sources.addView(choice,new LinearLayout.LayoutParams(0,dp(38),1));}header.addView(sources,margin(dp(12),0));
         LinearLayout filters=horizontal();filters.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);designCountry=button(AppLanguage.t(R.string.ui_030_all_countries)+"  ◉",false);designCountry.setTextSize(11);designCountry.setOnClickListener(v->countryDialog());filters.addView(designCountry,new LinearLayout.LayoutParams(0,dp(42),1));
-        designSort=button("≡  "+sortLabel(),false);designSort.setTextSize(11);designSort.setOnClickListener(v->designSortDialog());LinearLayout.LayoutParams sorting=new LinearLayout.LayoutParams(0,dp(42),1);sorting.setMarginStart(dp(8));filters.addView(designSort,sorting);header.addView(filters,margin(dp(10),0));healthyRetest=button(AppLanguage.t(R.string.ui_scan_healthy),false);healthyRetest.setTextSize(12);healthyRetest.setOnClickListener(v->retestHealthy());header.addView(healthyRetest,sized(dp(38),dp(8)));
+        designSort=button("≡  "+sortLabel(),false);designSort.setTextSize(11);designSort.setOnClickListener(v->designSortDialog());LinearLayout.LayoutParams sorting=new LinearLayout.LayoutParams(0,dp(42),1);sorting.setMarginStart(dp(8));filters.addView(designSort,sorting);
+        designPing=button(AppLanguage.t(R.string.ui_029),false);
+        designPing.setTextSize(11);
+        designPing.setOnClickListener(v->designPingDialog());
+        LinearLayout.LayoutParams pingSize=new LinearLayout.LayoutParams(0,dp(42),1);
+        pingSize.setMarginStart(dp(8));
+        filters.addView(designPing,pingSize);
+        header.addView(filters,margin(dp(10),0));healthyRetest=button(AppLanguage.t(R.string.ui_scan_healthy),false);healthyRetest.setTextSize(12);healthyRetest.setOnClickListener(v->retestHealthy());header.addView(healthyRetest,sized(dp(38),dp(8)));
         gateResultsButton=button("",false);gateResultsButton.setTextSize(12);gateResultsButton.setOnClickListener(v->{boolean checked=getSharedPreferences("persiansocks",0).getBoolean("gate-verified-only",true);getSharedPreferences("persiansocks",0).edit().putBoolean("gate-verified-only",!checked).apply();renderedRevision=-1;render();});header.addView(gateResultsButton,margin(dp(8),0));
         filterSummary.setTextSize(10);header.addView(detach(filterSummary),margin(dp(2),0));header.addView(detach(emptyState),margin(dp(4),0));
         results.setAdapter(new ConcatAdapter(new HeaderAdapter(header),resultAdapter));
@@ -487,12 +498,33 @@ public final class MainActivity extends ComponentActivity {
         detach(collectButton);((UiIconButton)collectButton).kind(UiIconButton.Kind.SYNC);((UiIconButton)collectButton).caption("");collectButton.setBackground(background(SURFACE,dp(13),DesignOneWidgets.STROKE));LinearLayout.LayoutParams refresh=new LinearLayout.LayoutParams(dp(48),dp(54));refresh.setMarginStart(dp(8));actions.addView(collectButton,refresh);footer.addView(actions);
         LinearLayout reports=horizontal();reports.setGravity(Gravity.CENTER);status.setGravity(Gravity.CENTER);status.setTextSize(10);reports.addView(detach(status),new LinearLayout.LayoutParams(0,dp(22),1));listStatus.setTextSize(10);reports.addView(detach(listStatus),new LinearLayout.LayoutParams(0,dp(22),1));footer.addView(reports);footer.addView(detach(scanProgress),new LinearLayout.LayoutParams(-1,dp(2)));
         View rule=new View(this);rule.setBackgroundColor(DesignOneWidgets.STROKE);footer.addView(rule,sized(dp(1),dp(4)));LinearLayout navigation=horizontal();navigation.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        designSettings=designNavigation(navigation,UiIconButton.Kind.SETTINGS,AppLanguage.t(R.string.ui_032_settings),()->setSidebarVisible(true));designSaved=designNavigation(navigation,UiIconButton.Kind.STAR,AppLanguage.t(R.string.ui_design_saved),()->{showFavorites=true;renderedRevision=-1;render();});designServers=designNavigation(navigation,UiIconButton.Kind.SERVERS,AppLanguage.t(R.string.ui_032_servers),()->{showFavorites=false;renderedRevision=-1;render();});footer.addView(navigation);
+        designSettings=designNavigation(navigation,UiIconButton.Kind.SETTINGS,AppLanguage.t(R.string.ui_032_settings),()->setSidebarVisible(true));designSaved=designNavigation(navigation,UiIconButton.Kind.STAR,AppLanguage.t(R.string.ui_design_saved),()->{showFavorites=true;renderedRevision=-1;render();});designServers=designNavigation(navigation,UiIconButton.Kind.SERVERS,AppLanguage.t(R.string.ui_032_servers),()->{showFavorites=false;renderedRevision=-1;render();});designNavigation(navigation,UiIconButton.Kind.DOWNLOAD,
+            proxyExportText("دانلود لیست","Download list"),this::exportFilteredProxies);
+        footer.addView(navigation);
         page.addView(footer,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));sidebarOverlay.bringToFront();
         for(int i=0;i<sidebar.getChildCount();i++)if(sidebar.getChildAt(i) instanceof ScrollView){LinearLayout content=(LinearLayout)((ScrollView)sidebar.getChildAt(i)).getChildAt(0);content.addView(text(AppLanguage.t(R.string.ui_032_list_tools),12,PRIMARY,true),margin(dp(12),0));content.addView(oldTools);content.addView(detach(activeProfile),margin(dp(10),0));LinearLayout metrics=(LinearLayout)trafficDown.getParent().getParent();content.addView(detach(metrics),margin(dp(8),0));break;}
         page.setOnApplyWindowInsetsListener((v,insets)->{int topInset,bottomInset;if(Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());topInset=bars.top;bottomInset=bars.bottom;}else{topInset=insets.getSystemWindowInsetTop();bottomInset=insets.getSystemWindowInsetBottom();}header.setPadding(dp(16),dp(10)+topInset,dp(16),dp(6));footer.setPadding(dp(16),dp(10),dp(16),dp(2)+bottomInset);results.setPadding(0,0,0,dp(158)+bottomInset);if(sidebar!=null)sidebar.setPadding(dp(14),dp(12)+topInset,dp(14),dp(12)+bottomInset);return insets;});page.requestApplyInsets();
     }
     private UiIconButton designNavigation(LinearLayout row,UiIconButton.Kind kind,String caption,Runnable action){UiIconButton b=new UiIconButton(this,kind,caption);b.caption(caption);b.setBackground(null);b.setOnClickListener(v->action.run());row.addView(b,new LinearLayout.LayoutParams(0,dp(58),1));return b;}
+    private void designPingDialog() {
+        ProxyResults.PingLimit[] limits=ProxyResults.PingLimit.values();
+        String[] labels=new String[limits.length];
+        for (int i=0;i<limits.length;i++) labels[i]=AppLanguage.display(limits[i].label);
+        new AlertDialog.Builder(this,R.style.AppDialogTheme)
+            .setTitle(AppLanguage.t(R.string.ui_029))
+            .setSingleChoiceItems(labels,pingLimit.ordinal(),(dialog,index)->{
+                ProxyResults.PingLimit previous=pingLimit;
+                pingLimit=limits[index];
+                getSharedPreferences("persiansocks",MODE_PRIVATE).edit()
+                    .putInt("ping-limit-ms",pingLimit.milliseconds).apply();
+                if (ProxyVpnService.phase()==ProxyVpnService.DISCONNECTED&&!vpnRequestPending
+                    &&(previous!=pingLimit||!userSelected)) selectBest();
+                dialog.dismiss();
+                render();
+            })
+            .setNegativeButton(AppLanguage.t(R.string.ui_067),null)
+            .show();
+    }
     private void designSortDialog(){ProxyResults.Sort[] choices=ProxyResults.Sort.values();String[] labels=new String[choices.length];for(int i=0;i<labels.length;i++)labels[i]=AppLanguage.display(choices[i].label);new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle(AppLanguage.t(R.string.ui_032_sort)).setItems(labels,(d,i)->{sort=choices[i];smoothResults=false;getSharedPreferences("persiansocks",0).edit().putString("sort",sort.name()).putBoolean("smooth-results",false).apply();renderedRevision=-1;render();}).setNeutralButton(AppLanguage.t(R.string.ui_home_filters),(d,w)->homeFiltersDialog()).show();}
     private void refreshDesignOne(){
         if(designAllApps==null)return;if(healthyRetest!=null)healthyRetest.setEnabled(!backgroundBusy()||ProxyVpnService.gateScanning());((UiIconButton)collectButton).kind(collecting?UiIconButton.Kind.STOP:UiIconButton.Kind.SYNC);((UiIconButton)collectButton).caption("");boolean chat=AndroidRoutes.mode(this).equals("chatgpt");boolean all=AndroidRoutes.mode(this).equals("apps")&&SplitTunnelSettings.load(this).mode==SplitTunnelPolicy.Mode.ALL;
@@ -500,8 +532,11 @@ public final class MainActivity extends ComponentActivity {
         designKillStatus.setText(AppLanguage.t(AndroidRoutes.kill(this)?R.string.ui_033_kill_on:R.string.ui_033_kill_off));
         boolean proxyOnly=AndroidRoutes.proxyOnly(this);if(sidebarKill!=null){sidebarKill.setEnabled(!proxyOnly);sidebarKill.setChecked(AndroidRoutes.kill(this));}designModeStatus.setText(AppLanguage.t(proxyOnly?R.string.ui_033_mode_proxy:R.string.ui_033_mode_vpn));designKillStatus.setTextColor(AndroidRoutes.kill(this)?PRIMARY:SECONDARY);designAllApps.setEnabled(!proxyOnly);chatOnly.setEnabled(!proxyOnly);
 
-        for(int i=0;i<3;i++){boolean chosen=i==0?protocol==ProxyResults.Protocol.ALL:i==1?protocol==ProxyResults.Protocol.SOCKS:protocol==ProxyResults.Protocol.VPN_GATE;designSources[i].setBackground(background(chosen?PRIMARY:SURFACE,dp(11),SURFACE));designSources[i].setTextColor(chosen?BG:Color.WHITE);designSources[i].setSelected(chosen);}
-        String country=getSharedPreferences("persiansocks",0).getString("display-country","");designCountry.setText((country.isEmpty()?AppLanguage.t(R.string.ui_030_all_countries):CountryLookup.display(country,AppLanguage.locale()))+"  ◉");designSort.setText("≡  "+sortLabel());designServers.setTextColor(showFavorites?SECONDARY:PRIMARY);designSaved.setTextColor(showFavorites?PRIMARY:SECONDARY);designSettings.setTextColor(SECONDARY);
+        for(int i=0;i<designSources.length;i++){boolean chosen=i==0?protocol==ProxyResults.Protocol.ALL:protocol==ProxyResults.Protocol.VPN_GATE;designSources[i].setBackground(background(chosen?PRIMARY:SURFACE,dp(11),SURFACE));designSources[i].setTextColor(chosen?BG:Color.WHITE);designSources[i].setSelected(chosen);}
+        designSources[1].setVisibility(vpnGateEnabled()?View.VISIBLE:View.GONE);
+        String country=getSharedPreferences("persiansocks",0).getString("display-country","");designCountry.setText((country.isEmpty()?AppLanguage.t(R.string.ui_030_all_countries):CountryLookup.display(country,AppLanguage.locale()))+"  ◉");designSort.setText("≡  "+sortLabel());
+        designPing.setText(pingLimit==ProxyResults.PingLimit.NONE?AppLanguage.t(R.string.ui_029):AppLanguage.display(pingLimit.label));
+        designServers.setTextColor(showFavorites?SECONDARY:PRIMARY);designSaved.setTextColor(showFavorites?PRIMARY:SECONDARY);designSettings.setTextColor(SECONDARY);
         int phase=vpnRequestPending?ProxyVpnService.CONNECTING:ProxyVpnService.phase();vpnBadge.setTextColor(phase==ProxyVpnService.CONNECTED?PRIMARY:Color.WHITE);if(phase==ProxyVpnService.DISCONNECTED)vpnBadge.setText(AppLanguage.t(R.string.ui_032_disconnected));connectionAction.setText(phase==ProxyVpnService.CONNECTED?AppLanguage.t(R.string.ui_032_connected_hint):phase==ProxyVpnService.CONNECTING?AppLanguage.t(R.string.ui_032_connecting_hint):AppLanguage.t(R.string.ui_032_select_hint));
         filterSummary.setVisibility(filter.equals("ALL")&&pingLimit==ProxyResults.PingLimit.NONE&&!smoothResults?View.GONE:View.VISIBLE);
     }
@@ -581,6 +616,9 @@ public final class MainActivity extends ComponentActivity {
         content.addView(text(AppLanguage.t(R.string.ui_design_network),12,PRIMARY,true),margin(0,dp(8)));
         sidebarTls=sidebarCheck(AppLanguage.t(R.string.ui_038),DistributionPolicy.encryptedOnly());sidebarTls.setEnabled(!DistributionPolicy.play());sidebarTls.setOnCheckedChangeListener((b,on)->{if(on!=DistributionPolicy.encryptedOnly())changeTlsMode(on);});content.addView(sidebarTls,sized(dp(48),0));
         sidebarAuto=sidebarCheck(AppLanguage.t(R.string.ui_039),getSharedPreferences("persiansocks",MODE_PRIVATE).getBoolean("auto-switch",true));sidebarAuto.setOnCheckedChangeListener((b,on)->getSharedPreferences("persiansocks",MODE_PRIVATE).edit().putBoolean("auto-switch",on).apply());content.addView(sidebarAuto,sized(dp(48),0));
+        CheckBox gate=sidebarCheck(proxyExportText("فعال‌سازی VPN Gate","Enable VPN Gate"),vpnGateEnabled());
+        gate.setOnCheckedChangeListener((v,enabled)->setVpnGateEnabled(enabled));
+        content.addView(gate,sized(dp(48),0));
         CheckBox upkeep=sidebarCheck(AppLanguage.t(R.string.ui_maintenance),getSharedPreferences("persiansocks",0).getBoolean("background-maintenance",true));
         upkeep.setOnCheckedChangeListener((b,on)->{getSharedPreferences("persiansocks",0).edit().putBoolean("background-maintenance",on).apply();ProxyMaintenance.schedule(this);});content.addView(upkeep,sized(dp(48),0));
         content.addView(text(AppLanguage.t(R.string.ui_maintenance_help),11,SECONDARY,false),margin(dp(4),0));
@@ -698,9 +736,14 @@ public final class MainActivity extends ComponentActivity {
             heading.setText(AppLanguage.t(titles[section]));options.setOnCheckedChangeListener(null);options.clearCheck();options.removeAllViews();
             List<String> values=new ArrayList<>(),labels=new ArrayList<>();
             if(section==0){for(String key:filterKeys){values.add(key);labels.add(AppLanguage.display(ProxyResults.label(key)));}}
-            else if(section==1){for(ProxyResults.Protocol value:ProxyResults.Protocol.values()){
-                if(DistributionPolicy.play()&&value!=ProxyResults.Protocol.HTTP||DistributionPolicy.encryptedOnly()&&value==ProxyResults.Protocol.SOCKS)continue;
-                values.add(value.name());labels.add(value==ProxyResults.Protocol.HTTP&&DistributionPolicy.encryptedOnly()?"HTTPS / TLS":AppLanguage.display(value.label));}}
+            else if(section==1){
+                values.add(ProxyResults.Protocol.ALL.name());
+                labels.add(proxyExportText("پروکسی","Proxy"));
+                if(vpnGateEnabled()){
+                    values.add(ProxyResults.Protocol.VPN_GATE.name());
+                    labels.add("VPN Gate");
+                }
+            }
             else if(section==2){for(ProxyResults.PingLimit value:ProxyResults.PingLimit.values()){values.add(value.name());labels.add(AppLanguage.display(value.label));}}
             else{for(ProxyResults.Sort value:ProxyResults.Sort.values()){values.add(value.name());labels.add(AppLanguage.display(value.label));if(value==ProxyResults.Sort.DOWNLOAD){values.add("SMOOTH");labels.add(AppLanguage.t(R.string.ui_081));}}}
             for(int i=0;i<values.size();i++){android.widget.RadioButton choice=new android.widget.RadioButton(this);choice.setId(i+1);choice.setText(labels.get(i));choice.setTextSize(13);choice.setTextColor(Color.WHITE);choice.setLayoutDirection(AppLanguage.direction());choice.setTextDirection(AppLanguage.textDirection());choice.setButtonTintList(ColorStateList.valueOf(PRIMARY));choice.setPadding(dp(4),dp(4),dp(4),dp(4));choice.setMinHeight(dp(48));options.addView(choice,new android.widget.RadioGroup.LayoutParams(-1,-2));if(values.get(i).equals(draft[section]))choice.setChecked(true);}
@@ -711,7 +754,7 @@ public final class MainActivity extends ComponentActivity {
         LinearLayout actions=horizontal();Button save=button(AppLanguage.t(R.string.ui_065),true),reset=button(AppLanguage.t(R.string.ui_home_reset),false),cancel=button(AppLanguage.t(R.string.ui_067),false);
         actions.addView(save,weighted(48,1,6));actions.addView(reset,weighted(48,1,6));actions.addView(cancel,weighted(48,1,0));panel.addView(actions,margin(dp(12),0));
         ScrollView scroll=new ScrollView(this);scroll.addView(panel);AlertDialog dialog=new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle(AppLanguage.t(R.string.ui_home_filters)).setView(scroll).create();
-        reset.setOnClickListener(v->{draft[0]="ALL";draft[1]=DistributionPolicy.encryptedOnly()?"HTTP":"ALL";draft[2]="NONE";draft[3]="FASTEST";showOptions.run();});cancel.setOnClickListener(v->dialog.dismiss());
+        reset.setOnClickListener(v->{draft[0]="ALL";draft[1]="ALL";draft[2]="NONE";draft[3]="FASTEST";showOptions.run();});cancel.setOnClickListener(v->dialog.dismiss());
         save.setOnClickListener(v->{boolean changed=!filter.equals(draft[0])||!protocol.name().equals(draft[1])||!pingLimit.name().equals(draft[2]);
             filter=draft[0];protocol=ProxyResults.Protocol.valueOf(draft[1]);pingLimit=ProxyResults.PingLimit.valueOf(draft[2]);smoothResults=draft[3].equals("SMOOTH");if(!smoothResults)sort=ProxyResults.Sort.valueOf(draft[3]);
             getSharedPreferences("persiansocks",MODE_PRIVATE).edit().putString("filter",filter).putString("protocol-filter",protocol.name()).putInt("ping-limit-ms",pingLimit.milliseconds).putString("sort",sort.name()).putBoolean("smooth-results",smoothResults).apply();
@@ -934,7 +977,7 @@ public final class MainActivity extends ComponentActivity {
         updateActions(); status.setText(AppLanguage.t(R.string.ui_110));
     }
     private void collectList() {
-        if(gateDirectory!=null&&!gateDirectory.busy())gateDirectory.refresh();
+        if(vpnGateEnabled()&&gateDirectory!=null&&!gateDirectory.busy())gateDirectory.refresh();
         if(protocol==ProxyResults.Protocol.VPN_GATE)return;
         if (scanning || ProxyVpnService.autoScanning()) { Toast.makeText(this, AppLanguage.t(R.string.ui_111), Toast.LENGTH_SHORT).show(); return; }
         collecting = true; final int token = ++collectGeneration; scanProgress.setIndeterminate(true); updateActions();
@@ -1022,7 +1065,7 @@ public final class MainActivity extends ComponentActivity {
         }catch(Exception ex){scanning=false;status.setText(AppLanguage.t(R.string.ui_129)+ex.getMessage());render();}
     }
     private void initialFetch(){
-        if(gateDirectory!=null&&gateDirectory.store.snapshot().isEmpty()&&!gateDirectory.busy())gateDirectory.refresh();
+        if(vpnGateEnabled()&&gateDirectory!=null&&gateDirectory.store.snapshot().isEmpty()&&!gateDirectory.busy())gateDirectory.refresh();
         if(isDestroyed()||!foregroundVisible||initialFetchAttempted||!localDataLoaded||collecting||scanning||catalogCount>0||getSharedPreferences("persiansocks",0).getBoolean("initial-discovery-030",false))return;
         try{PhysicalTestNetwork.capture(this);}catch(Exception offline){ui.postDelayed(this::initialFetch,5000);return;}
         initialFetchAttempted=true;collectList();
@@ -1092,12 +1135,13 @@ public final class MainActivity extends ComponentActivity {
             if(!CountryLookup.initialized())try{CountryLookup.initialize(getAssets().open("ip-country.bin"));}catch(Exception ignored){}
         });
     }
-    private List<ProxyEndpoint> allDirectoryEndpoints(){List<ProxyEndpoint> nodes=healthy.snapshot();if(gateDirectory!=null)for(VpnGateProfile p:gateDirectory.store.snapshot())if(p.port>0)nodes.add(p.endpoint());return nodes;}
+    private List<ProxyEndpoint> allDirectoryEndpoints(){List<ProxyEndpoint> nodes=healthy.snapshot();if(!vpnGateEnabled())nodes.removeIf(p->p.type==ProxyEndpoint.Type.OPENVPN);if(vpnGateEnabled()&&gateDirectory!=null)for(VpnGateProfile p:gateDirectory.store.snapshot())if(p.port>0)nodes.add(p.endpoint());return nodes;}
     private boolean hasSelected(){return selected!=null&&(healthy.find(selected.key())!=null||favorites.containsKey(selected.key())||(selected.type==ProxyEndpoint.Type.OPENVPN&&gateDirectory!=null&&gateDirectory.store.get(selected.key())!=null));}
-    private String criteria(){return getSharedPreferences("persiansocks",0).getBoolean("gate-verified-only",true)+"|"+(gateDirectory==null?0:gateDirectory.store.revision())+"|"+getSharedPreferences("persiansocks",0).getString("display-country","")+"|"+filter+"|"+protocol+"|"+sort+"|"+pingLimit+"|"+smoothResults+"|"+measurementRevision+"|"+QualityHistory.revision()+"|"+QualityHistory.scope()+"|"+showFavorites+"|"+favoritesRevision+"|"+(ProxyVpnService.phase()==ProxyVpnService.CONNECTED?ProxyVpnService.activeEndpoint():"");}
+    private String criteria(){return vpnGateEnabled()+"|"+getSharedPreferences("persiansocks",0).getBoolean("gate-verified-only",true)+"|"+(gateDirectory==null?0:gateDirectory.store.revision())+"|"+getSharedPreferences("persiansocks",0).getString("display-country","")+"|"+filter+"|"+protocol+"|"+sort+"|"+pingLimit+"|"+smoothResults+"|"+measurementRevision+"|"+QualityHistory.revision()+"|"+QualityHistory.scope()+"|"+showFavorites+"|"+favoritesRevision+"|"+(ProxyVpnService.phase()==ProxyVpnService.CONNECTED?ProxyVpnService.activeEndpoint():"");}
     private List<ProxyEndpoint> favoriteSnapshots(){
         List<ProxyEndpoint> items=new ArrayList<>();
         for(ProxyEndpoint saved:favorites.values()){
+            if(!vpnGateEnabled()&&saved.type==ProxyEndpoint.Type.OPENVPN)continue;
             ProxyEndpoint recent=healthy.find(saved.key());
             items.add(recent==null?saved:recent);
         }
@@ -1175,21 +1219,23 @@ public final class MainActivity extends ComponentActivity {
         ranking=true;final String requested=criteria();final String service=filter;
         final ProxyResults.Sort order=sort;final ProxyResults.Protocol kind=protocol;final ProxyResults.PingLimit limit=pingLimit;
         final long revision=healthy.revision();
-        final boolean favoritesMode=showFavorites;final boolean gateCandidates=!getSharedPreferences("persiansocks",0).getBoolean("gate-verified-only",true);
+        final boolean favoritesMode=showFavorites;final boolean gateEnabled=vpnGateEnabled();final boolean gateCandidates=gateEnabled&&!getSharedPreferences("persiansocks",0).getBoolean("gate-verified-only",true);
         final List<ProxyEndpoint> snapshot=favoritesMode?favoriteSnapshots():healthy.snapshot();
         final List<VpnGateProfile> gateProfiles=gateDirectory==null?java.util.Collections.emptyList():gateDirectory.store.snapshot();
         final Map<String,Double> speeds=speedSnapshot();final boolean smooth=smoothResults;
         rankWorker.execute(()->{
             try {
             List<ProxyEndpoint> visible=favoritesMode?snapshot:ProxyResults.visible(snapshot,service,order,kind,limit,speeds,smooth);
-            if(gateCandidates&&!favoritesMode&&(kind==ProxyResults.Protocol.ALL||kind==ProxyResults.Protocol.VPN_GATE)&&service.equals("ALL")){
+            if(!gateEnabled||(!favoritesMode&&kind!=ProxyResults.Protocol.VPN_GATE))visible.removeIf(p->p.type==ProxyEndpoint.Type.OPENVPN);
+            if(gateCandidates&&!favoritesMode&&kind==ProxyResults.Protocol.VPN_GATE&&service.equals("ALL")){
                 java.util.Set<String> keys=new java.util.HashSet<>();for(ProxyEndpoint p:visible)keys.add(p.key());
                 gateProfiles.sort(java.util.Comparator.comparingLong((VpnGateProfile p)->p.portLatency<0?Long.MAX_VALUE:p.portLatency).thenComparing(java.util.Comparator.comparingLong((VpnGateProfile p)->p.score).reversed()));
                 for(VpnGateProfile p:gateProfiles)if(p.port>0&&!keys.contains(p.key())&&(limit==ProxyResults.PingLimit.NONE||limit.accepts(p.endpoint())))visible.add(p.endpoint());
             }
             ProxyEndpoint connected=ProxyVpnService.phase()==ProxyVpnService.CONNECTED?healthy.find(ProxyVpnService.activeEndpoint()):null;
             if(connected==null&&ProxyVpnService.phase()==ProxyVpnService.CONNECTED&&selected!=null&&selected.key().equals(ProxyVpnService.activeEndpoint()))connected=selected;
-            String selectedCountry=getSharedPreferences("persiansocks",0).getString("display-country","");if(!selectedCountry.isEmpty())visible.removeIf(p->!selectedCountry.equals(p.countryCode.isEmpty()?CountryLookup.lookup(p.host):p.countryCode));
+            String selectedCountry=getSharedPreferences("persiansocks",0).getString("display-country","");filterDisplayCountry(visible,selectedCountry);
+            if(connected!=null&&(connected.type==ProxyEndpoint.Type.OPENVPN)!=(gateEnabled&&kind==ProxyResults.Protocol.VPN_GATE))connected=null;
             List<ProxyEndpoint> pinned=ProxyResults.pinActive(visible,connected,!favoritesMode);
             final long generation=System.currentTimeMillis()*1000+pageSequence.incrementAndGet()%1000;final int count=pinned.size();final ProxyEndpoint best=visible.isEmpty()?null:visible.get(0);
             // Ranking is a view of references, not a durable write for each UI refresh.
@@ -1485,8 +1531,7 @@ public final class MainActivity extends ComponentActivity {
     private void retestHealthy(){
         if(ProxyVpnService.gateScanning()){stopGateScan();return;}
         if(protocol==ProxyResults.Protocol.VPN_GATE){retestHealthyGate();return;}
-        if(protocol==ProxyResults.Protocol.SOCKS){chooseScanMode(true);return;}
-        new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle(AppLanguage.t(R.string.ui_scan_healthy)).setItems(new String[]{AppLanguage.t(R.string.ui_033_healthy_proxy),AppLanguage.t(R.string.ui_033_healthy_gate)},(d,i)->{if(i==0)chooseScanMode(true);else retestHealthyGate();}).show();
+        chooseScanMode(true);
     }
     private void retestHealthyGate(){
         java.util.ArrayList<String> keys=new java.util.ArrayList<>();for(ProxyEndpoint p:healthy.snapshot())if(p.type==ProxyEndpoint.Type.OPENVPN)keys.add(p.key());
@@ -1512,15 +1557,42 @@ public final class MainActivity extends ComponentActivity {
         if(AndroidRoutes.proxyOnly(this)){if(selected.type==ProxyEndpoint.Type.OPENVPN){vpnRequestPending=false;connectionError=AppLanguage.t(R.string.ui_033_gate_vpn);updateActions();return;}initiateVpn();return;}
         VpnDisclosure.ensure(this,this::prepareVpn,()->{vpnRequestPending=false;connectionError=AppLanguage.t(R.string.ui_204);updateActions();});
     }
+    private boolean vpnGateEnabled() {
+        return getSharedPreferences("persiansocks",MODE_PRIVATE).getBoolean("vpn-gate-enabled",true);
+    }
+
+    private void setVpnGateEnabled(boolean enabled) {
+        android.content.SharedPreferences.Editor settings=getSharedPreferences("persiansocks",MODE_PRIVATE)
+            .edit().putBoolean("vpn-gate-enabled",enabled);
+        if(!enabled&&protocol==ProxyResults.Protocol.VPN_GATE){
+            protocol=ProxyResults.Protocol.ALL;
+            settings.putString("protocol-filter",protocol.name());
+        }
+        settings.apply();
+        if(gateDirectory!=null){
+            if(enabled&&!gateDirectory.busy())gateDirectory.refresh();
+            else if(!enabled)gateDirectory.stop();
+        }
+        if(!enabled&&ProxyVpnService.gateScanning())stopGateScan();
+        if(!enabled&&selected!=null&&selected.type==ProxyEndpoint.Type.OPENVPN){
+            selected=null;
+            userSelected=false;
+        }
+        renderedRevision=-1;
+        render();
+    }
+
     private void stopGateScan(){startService(new Intent(this,ProxyVpnService.class).setAction(ProxyVpnService.GATE_STOP));}
     private void chooseGateScan(){if(ProxyVpnService.gateScanning()){stopGateScan();return;}new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle(AppLanguage.t(R.string.ui_gate_scan_title)).setItems(new String[]{AppLanguage.t(R.string.ui_scan_fast),AppLanguage.t(R.string.ui_scan_deep)},(dialog,which)->requestGateScan(which==1,null)).show();}
     private void requestGateScan(boolean deep,String key){requestGateScan(deep,key,null);}
     private void requestGateScan(boolean deep,String key,java.util.ArrayList<String> keys){
+        if(!vpnGateEnabled())return;
         if(AndroidRoutes.proxyOnly(this)){Toast.makeText(this,AppLanguage.t(R.string.ui_033_gate_vpn),Toast.LENGTH_LONG).show();return;}
         if(ProxyVpnService.gateScanning()){stopGateScan();return;}if(gateDirectory.busy())return;
         if(AndroidRoutes.mode(this).equals("domains")){connectionError=AppLanguage.t(R.string.ui_032_gate_scope);updateActions();return;}
         if(gateDirectory.store.snapshot().isEmpty()){gateDirectory.refresh();Toast.makeText(this,AppLanguage.t(R.string.ui_gate_scan_empty),Toast.LENGTH_LONG).show();return;}
         new AlertDialog.Builder(this,R.style.AppDialogTheme).setTitle(AppLanguage.t(R.string.ui_gate_scan_title)).setMessage(AppLanguage.t(R.string.ui_gate_scan_help)).setNegativeButton(AppLanguage.t(R.string.ui_067),null).setPositiveButton(AppLanguage.t(deep?R.string.ui_scan_deep:R.string.ui_scan_fast),(dialog,which)->{
+            if(!vpnGateEnabled())return;
             if(scanning||ProxyVpnService.autoScanning())stopScan();pendingGateScan=true;pendingGateDeep=deep;pendingGateKey=key;pendingHealthyGateKeys=keys;vpnRequestPending=true;VpnDisclosure.ensure(this,this::prepareVpn,()->{pendingGateScan=false;vpnRequestPending=false;updateActions();});
         }).show();
     }
@@ -1566,14 +1638,105 @@ public final class MainActivity extends ComponentActivity {
             getSharedPreferences("persiansocks",0).edit().putString("extra-sources",valid.toString()).putInt("source-types",selected).apply();dialog.dismiss();Toast.makeText(this,AppLanguage.t(R.string.ui_228),Toast.LENGTH_SHORT).show();
         });dialog.show();
     }
+    private static void filterDisplayCountry(List<ProxyEndpoint> endpoints, String country) {
+        if (!country.isEmpty()) {
+            endpoints.removeIf(p -> !country.equals(p.countryCode.isEmpty()
+                ? CountryLookup.lookup(p.host) : p.countryCode));
+        }
+    }
+
+    private String proxyExportText(String persian, String english) {
+        return "en".equals(AppLanguage.code(this)) ? english : persian;
+    }
+
+    private java.io.File proxyExportSnapshot() {
+        return new java.io.File(getCacheDir(), "filtered-proxies-export.txt");
+    }
+
+    private void exportFilteredProxies() {
+        if (exportingProxies) return;
+        exportingProxies = true;
+        final List<ProxyEndpoint> candidates = healthy.snapshot();
+        final String service = filter;
+        final ProxyResults.Sort order = sort;
+        final ProxyResults.Protocol type = protocol;
+        final ProxyResults.PingLimit limit = pingLimit;
+        final Map<String, Double> speeds = speedSnapshot();
+        final boolean smooth = smoothResults;
+        final String country = getSharedPreferences("persiansocks",0).getString("display-country","");
+        rankWorker.execute(() -> {
+            try {
+                List<ProxyEndpoint> matches = ProxyResults.visible(candidates,service,order,type,limit,speeds,smooth);
+                filterDisplayCountry(matches,country);
+                StringBuilder output = new StringBuilder();
+                for (ProxyEndpoint endpoint : matches) {
+                    if (endpoint.type == ProxyEndpoint.Type.OPENVPN || !endpoint.hasAnyService()) continue;
+                    String host = endpoint.host.contains(":") ? "[" + endpoint.host + "]" : endpoint.host;
+                    output.append(endpoint.type.name()).append("://").append(host)
+                        .append(':').append(endpoint.port).append('\n');
+                }
+                if (output.length() == 0) {
+                    ui.post(() -> finishProxyExport("پروکسی سالمی با این فیلترها پیدا نشد", "No healthy proxies match these filters"));
+                    return;
+                }
+                java.nio.file.Files.write(proxyExportSnapshot().toPath(),
+                    output.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ui.post(() -> {
+                    if (isDestroyed()) return;
+                    Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_TITLE,"PersianSocks-Healthy-Proxies.txt");
+                    try {
+                        startActivityForResult(picker,EXPORT_PROXIES_REQUEST);
+                    } catch (android.content.ActivityNotFoundException e) {
+                        finishProxyExport("انتخاب محل ذخیره در دسترس نیست", "No file picker is available");
+                    }
+                });
+            } catch (Exception e) {
+                ui.post(() -> finishProxyExport("آماده‌سازی فایل ناموفق بود", "Could not prepare the proxy list"));
+            }
+        });
+    }
+
+    private void finishProxyExport(String persian, String english) {
+        exportingProxies = false;
+        if (!isDestroyed()) Toast.makeText(this,proxyExportText(persian,english),Toast.LENGTH_SHORT).show();
+    }
+
+    private void saveProxyExport(android.net.Uri destination) {
+        ProxyStore.IO.execute(() -> {
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(destination,"wt")) {
+                if (out == null) throw new java.io.IOException("Output unavailable");
+                java.nio.file.Files.copy(proxyExportSnapshot().toPath(),out);
+            } catch (Exception e) {
+                ui.post(() -> finishProxyExport("ذخیرهٔ فایل ناموفق بود", "Could not save the proxy list"));
+                return;
+            }
+            proxyExportSnapshot().delete();
+            ui.post(() -> finishProxyExport("فایل پروکسی‌ها ذخیره شد", "Proxy list saved"));
+        });
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == EXPORT_PROXIES_REQUEST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                exportingProxies = true;
+                saveProxyExport(data.getData());
+            } else {
+                exportingProxies = false;
+                proxyExportSnapshot().delete();
+            }
+            return;
+        }
         if (requestCode == VPN_REQUEST) {
             if (resultCode == RESULT_OK) initiateVpn();
             else { pendingGateScan=false;vpnRequestPending = false; connectionError=AppLanguage.t(R.string.ui_229);updateActions(); }
         }
     }
     private void initiateVpn() {
+        if(pendingGateScan&&!vpnGateEnabled()){pendingGateScan=false;vpnRequestPending=false;updateActions();return;}
         if(pendingGateScan){pendingGateScan=false;try{startForegroundService(new Intent(this,ProxyVpnService.class).setAction(ProxyVpnService.GATE_SCAN).putExtra("deep",pendingGateDeep).putExtra("key",pendingGateKey).putStringArrayListExtra("keys",pendingHealthyGateKeys));}catch(Exception e){connectionError=String.valueOf(e.getMessage());}vpnRequestPending=false;updateActions();return;}
 
         if(selected==null){vpnRequestPending=false;connectionError=AppLanguage.t(R.string.ui_230);updateActions();return;}
@@ -1600,7 +1763,7 @@ public final class MainActivity extends ComponentActivity {
         getSharedPreferences("persiansocks",MODE_PRIVATE).edit().putBoolean("tls-only",enabled).apply();
         DistributionPolicy.setUserTlsOnly(enabled);
         scanTypes=DistributionPolicy.scanTypes(getSharedPreferences("persiansocks",MODE_PRIVATE).getInt("scan-types",7));
-        protocol=ScanInputs.protocol(this);bootstrap=null;userSelected=false;selected=null;reloadSaved();selectBest();render();
+        protocol=ScanInputs.protocol(this)==ProxyResults.Protocol.VPN_GATE&&vpnGateEnabled()?ProxyResults.Protocol.VPN_GATE:ProxyResults.Protocol.ALL;bootstrap=null;userSelected=false;selected=null;reloadSaved();selectBest();render();
         String message=enabled?AppLanguage.t(R.string.ui_233):AppLanguage.t(R.string.ui_234);
         if(wasConnected)message+=AppLanguage.t(R.string.ui_235);
         Toast.makeText(this,message,Toast.LENGTH_LONG).show();
